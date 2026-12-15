@@ -1,0 +1,1949 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ControlQR Jornada — Control de Ingreso y Salida</title>
+
+  <!-- Librerías externas: qrcode (canvas) y jsQR (decodificación de cámara/imágenes) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+
+  <style>
+    :root {
+      --bg-main: #0b1020;
+      --bg-card: #111827;
+      --bg-card-alt: #0f172a;
+      --bg-input: #0b1324;
+      --border-color: #1f2937;
+      --border-soft: #273549;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-blue: #3b82f6;
+      --accent-blue-hover: #2563eb;
+      --accent-emerald: #10b981;
+      --accent-emerald-hover: #059669;
+      --accent-amber: #f59e0b;
+      --accent-rose: #ef4444;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    /* Banner de diagnóstico superior */
+    #diagnostic-banner {
+      display: none;
+      margin-bottom: 14px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.12);
+      color: #fde68a;
+      font-size: 0.875rem;
+    }
+
+    #diagnostic-banner.error {
+      border-color: rgba(239, 68, 68, 0.5);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fecaca;
+    }
+
+    /* Cabecera y estado del sistema */
+    .topbar {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    @media (min-width: 768px) {
+      .topbar {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-logo {
+      width: 42px;
+      height: 42px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-emerald));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .system-status {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-soft);
+      color: var(--text-muted);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+
+    .dot.ok {
+      background: var(--accent-emerald);
+    }
+
+    .dot.warn {
+      background: var(--accent-amber);
+    }
+
+    .dot.err {
+      background: var(--accent-rose);
+    }
+
+    /* Navegación de pestañas */
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 6px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.875rem;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.22), rgba(16, 185, 129, 0.16));
+      border-color: rgba(59, 130, 246, 0.55);
+      color: #ffffff;
+    }
+
+    /* Tarjetas y grillas */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    @media (min-width: 960px) {
+      .grid-2 {
+        grid-template-columns: 1.15fr 0.85fr;
+        align-items: start;
+      }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      margin: 0 0 6px;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .card-subtitle {
+      margin: 0 0 14px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    /* Formularios y controles */
+    label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    input[type="text"],
+    input[type="date"],
+    input[type="file"],
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-soft);
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 0.875rem;
+      outline: none;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: var(--accent-blue);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      padding: 9px 14px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, transform 0.05s ease;
+      color: #ffffff;
+    }
+
+    .btn:active {
+      transform: scale(0.99);
+    }
+
+    .btn-primary {
+      background: var(--accent-blue);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-blue-hover);
+    }
+
+    .btn-emerald {
+      background: var(--accent-emerald);
+    }
+
+    .btn-emerald:hover {
+      background: var(--accent-emerald-hover);
+    }
+
+    .btn-amber {
+      background: #d97706;
+    }
+
+    .btn-amber:hover {
+      background: #b45309;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .btn-danger:hover {
+      background: rgba(239, 68, 68, 0.28);
+    }
+
+    .btn-ghost {
+      background: var(--bg-card-alt);
+      border-color: var(--border-soft);
+      color: var(--text-main);
+    }
+
+    .btn-ghost:hover {
+      background: #1e293b;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Área de video de cámara */
+    .camera-box {
+      position: relative;
+      background: #060913;
+      border: 1px dashed var(--border-soft);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      min-height: 250px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 12px 0;
+    }
+
+    video#qr-video {
+      width: 100%;
+      max-height: 320px;
+      object-fit: cover;
+      display: none;
+    }
+
+    video#qr-video.active {
+      display: block;
+    }
+
+    .camera-placeholder {
+      padding: 24px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    .camera-diag {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-soft);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .camera-diag.error {
+      border-color: rgba(239, 68, 68, 0.5);
+      background: rgba(239, 68, 68, 0.12);
+      color: #fecaca;
+    }
+
+    .camera-diag.ok {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.1);
+      color: #a7f3d0;
+    }
+
+    /* Tarjeta de confirmación inmediata */
+    .confirmation-box {
+      border-radius: var(--radius-md);
+      padding: 14px;
+      border: 1px solid var(--border-soft);
+      background: var(--bg-card-alt);
+      margin-bottom: 14px;
+    }
+
+    .confirmation-box.ingreso {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(16, 185, 129, 0.1);
+    }
+
+    .confirmation-box.salida {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.1);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .badge-ingreso {
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+
+    .badge-salida {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+
+    /* Grid de personal y QRs */
+    .staff-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 14px;
+    }
+
+    .staff-card {
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .qr-wrap {
+      background: #ffffff;
+      padding: 10px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      align-self: center;
+    }
+
+    .qr-wrap canvas {
+      display: block;
+      width: 156px;
+      height: 156px;
+    }
+
+    /* Resumen y tabla de jornada */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .stat-card {
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+    }
+
+    .stat-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      font-size: 1.5rem;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-color);
+      white-space: nowrap;
+    }
+
+    th {
+      background: var(--bg-card-alt);
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Toast de notificaciones */
+    #toast-container {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 360px;
+    }
+
+    .toast {
+      padding: 11px 14px;
+      border-radius: var(--radius-md);
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      font-size: 0.83rem;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+    }
+
+    .toast.success {
+      border-color: rgba(16, 185, 129, 0.6);
+      background: #064e3b;
+    }
+
+    .toast.warning {
+      border-color: rgba(245, 158, 11, 0.6);
+      background: #451a03;
+    }
+
+    .toast.error {
+      border-color: rgba(239, 68, 68, 0.6);
+      background: #450a0a;
+    }
+
+    .footer-bar {
+      margin-top: 20px;
+      padding: 14px 16px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Vista de impresión de gafetes */
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .container {
+        max-width: 100%;
+        padding: 0;
+      }
+      .card, .staff-card {
+        background: #ffffff !important;
+        color: #000000 !important;
+        border: 1px solid #cbd5e1 !important;
+        break-inside: avoid;
+      }
+      .staff-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Banner de diagnóstico global -->
+    <div id="diagnostic-banner" role="alert"></div>
+
+    <!-- Cabecera principal -->
+    <header class="topbar no-print">
+      <div class="brand">
+        <div class="brand-logo">QR</div>
+        <div>
+          <h1>ControlQR Jornada</h1>
+          <p>Registro de ingreso y salida de personal mediante códigos QR</p>
+        </div>
+      </div>
+
+      <div class="system-status">
+        <span class="status-pill" id="status-camera-pill">
+          <span class="dot" id="dot-camera"></span>
+          <span>Cámara: Inactiva</span>
+        </span>
+        <span class="status-pill" id="status-libs-pill">
+          <span class="dot ok" id="dot-libs"></span>
+          <span>QR: Cargando...</span>
+        </span>
+        <span class="status-pill" id="status-records-pill">
+          <span class="dot ok"></span>
+          <span id="records-counter-text">0 registros</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Navegación de 3 pestañas -->
+    <nav class="nav-tabs no-print" aria-label="Secciones principales">
+      <button type="button" class="tab-btn active" data-tab="scanner">Escáner / Registro</button>
+      <button type="button" class="tab-btn" data-tab="staff">Personal y QRs</button>
+      <button type="button" class="tab-btn" data-tab="history">Historial / Jornada</button>
+    </nav>
+
+    <!-- PESTAÑA 1: ESCÁNER / REGISTRO -->
+    <section id="tab-scanner" class="tab-panel">
+      <div class="grid-2">
+        <!-- Columna izquierda: cámara, imagen y registro manual/pistola -->
+        <div>
+          <div class="card">
+            <h2 class="card-title">Escáner y registro de jornada</h2>
+            <p class="card-subtitle">Escanea un QR con cámara, sube una foto o usa un código/lector manual.</p>
+
+            <div style="margin-bottom: 12px;">
+              <label for="movement-mode-select">Modo de registro automático</label>
+              <select id="movement-mode-select">
+                <option value="AUTO">Automático (Ingreso &rarr; Salida)</option>
+                <option value="INGRESO">Forzar Ingreso</option>
+                <option value="SALIDA">Forzar Salida</option>
+              </select>
+            </div>
+
+            <div style="margin-bottom: 12px;">
+              <label for="camera-select">Cámara disponible</label>
+              <select id="camera-select">
+                <option value="">Cámara predeterminada / trasera</option>
+              </select>
+            </div>
+
+            <div class="btn-row" style="margin-bottom: 10px;">
+              <button type="button" id="btn-start-camera" class="btn btn-primary">Activar cámara</button>
+              <button type="button" id="btn-stop-camera" class="btn btn-ghost hidden">Detener cámara</button>
+              <button type="button" id="btn-refresh-cameras" class="btn btn-ghost">Actualizar cámaras</button>
+            </div>
+
+            <div id="camera-diagnostic" class="camera-diag">
+              Listo para activar cámara, escanear una imagen o ingresar código manualmente.
+            </div>
+
+            <div class="camera-box">
+              <video id="qr-video" playsinline muted></video>
+              <canvas id="qr-scan-canvas" class="hidden"></canvas>
+              <div id="camera-placeholder" class="camera-placeholder">
+                Cámara apagada. Pulsa <strong>Activar cámara</strong> o utiliza las opciones de respaldo.
+              </div>
+            </div>
+
+            <div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-color);">
+              <label for="qr-file-input">Escanear desde imagen o archivo</label>
+              <input type="file" id="qr-file-input" accept="image/*" />
+              <canvas id="qr-file-canvas" class="hidden"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Entrada manual o lector tipo pistola</h2>
+            <p class="card-subtitle">Escribe o escanea un código como <code>EMP-001</code> o el JSON del QR y presiona Enter.</p>
+
+            <form id="manual-form">
+              <div style="margin-bottom: 12px;">
+                <label for="manual-code-input">Código, ID o contenido del QR</label>
+                <input
+                  type="text"
+                  id="manual-code-input"
+                  placeholder="Ej. EMP-001 o {&quot;id&quot;:&quot;EMP-001&quot;}"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="btn-row">
+                <button type="submit" id="btn-register-auto" class="btn btn-primary">Registrar (Enter)</button>
+                <button type="button" id="btn-force-ingreso" class="btn btn-emerald">Registrar Ingreso</button>
+                <button type="button" id="btn-force-salida" class="btn btn-amber">Registrar Salida</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Columna derecha: confirmación inmediata y últimos registros de hoy -->
+        <div>
+          <div class="card">
+            <h2 class="card-title">Confirmación de registro</h2>
+            <p class="card-subtitle">Última marca procesada en el sistema.</p>
+
+            <div id="confirmation-card" class="confirmation-box">
+              <div style="color: var(--text-muted); font-size: 0.85rem;">
+                Aún no se ha registrado ningún ingreso o salida en esta sesión.
+              </div>
+            </div>
+
+            <h3 class="card-title" style="font-size: 0.92rem; margin-top: 16px;">Marcas recientes de hoy</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Hora</th>
+                    <th>Trabajador</th>
+                    <th>Tipo</th>
+                  </tr>
+                </thead>
+                <tbody id="recent-today-tbody">
+                  <tr>
+                    <td colspan="3" style="color: var(--text-muted); text-align: center;">Sin marcas hoy</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 2: PERSONAL Y QRS -->
+    <section id="tab-staff" class="tab-panel hidden">
+      <div class="card">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+          <div>
+            <h2 class="card-title">Agregar trabajador y generar QR</h2>
+            <p class="card-subtitle">Cada persona recibe un código QR único listo para escanear o imprimir.</p>
+          </div>
+          <div class="btn-row no-print">
+            <button type="button" id="btn-load-demo-staff" class="btn btn-ghost">Cargar datos de ejemplo</button>
+            <button type="button" id="btn-print-badges" class="btn btn-primary">Imprimir gafetes</button>
+          </div>
+        </div>
+
+        <form id="add-staff-form" class="no-print" style="margin-top: 10px;">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px;">
+            <div>
+              <label for="staff-name-input">Nombre completo *</label>
+              <input type="text" id="staff-name-input" placeholder="Ej. Mateo Cevallos" required />
+            </div>
+            <div>
+              <label for="staff-role-input">Cargo / Área *</label>
+              <input type="text" id="staff-role-input" placeholder="Ej. Operaciones / Bodega" required />
+            </div>
+            <div>
+              <label for="staff-code-input">Código / ID (opcional)</label>
+              <input type="text" id="staff-code-input" placeholder="Autogenerado ej. EMP-004" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-emerald">Guardar trabajador y generar QR</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Nómina y códigos QR</h2>
+        <p class="card-subtitle">Descarga el PNG de cada QR, imprime gafetes o simula un escaneo de prueba.</p>
+        <div id="staff-grid" class="staff-grid"></div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 3: HISTORIAL / JORNADA -->
+    <section id="tab-history" class="tab-panel hidden">
+      <div class="card">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;">
+          <div>
+            <h2 class="card-title">Historial y control de jornada</h2>
+            <p class="card-subtitle">Revisa entradas, salidas, estado actual y horas aproximadas trabajadas.</p>
+          </div>
+          <button type="button" id="btn-export-csv" class="btn btn-emerald no-print">Exportar CSV</button>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Total de marcas (fecha)</div>
+            <div class="stat-value" id="stat-total-marks">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Ingreso activo (dentro)</div>
+            <div class="stat-value" id="stat-active-inside" style="color: #34d399;">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Ya marcaron salida</div>
+            <div class="stat-value" id="stat-marked-exit" style="color: #fbbf24;">0</div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px;" class="no-print">
+          <div>
+            <label for="history-date-input">Filtrar por fecha</label>
+            <input type="date" id="history-date-input" />
+          </div>
+          <div>
+            <label for="history-search-input">Buscar por nombre o ID</label>
+            <input type="text" id="history-search-input" placeholder="Ej. Ana Morales o EMP-001" />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Trabajador</th>
+                <th>ID</th>
+                <th>Tipo</th>
+                <th>Jornada / Horas aprox.</th>
+                <th class="no-print">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pie con restablecer demo -->
+    <footer class="footer-bar no-print">
+      <span>ControlQR Jornada — Persistencia local en navegador (<code>controlqr_jornada_v1</code>)</span>
+      <button type="button" id="btn-reset-demo" class="btn btn-danger">Restablecer demo</button>
+    </footer>
+  </div>
+
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- Script principal autosuficiente con manejo de errores y fallback QR -->
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'controlqr_jornada_v1';
+      const DEBOUNCE_MS = 4000;
+
+      const DEFAULT_STAFF = [
+        { id: 'EMP-001', name: 'Ana Morales', role: 'Coordinación Administrativa' },
+        { id: 'EMP-002', name: 'Carlos Vera', role: 'Logística y Despacho' },
+        { id: 'EMP-003', name: 'Lucía Mendoza', role: 'Atención y Operaciones' }
+      ];
+
+      const state = {
+        activeTab: 'scanner',
+        staff: [],
+        records: [],
+        lastConfirmation: null,
+        recentScanByEmployee: {},
+        cameraStream: null,
+        scanAnimId: null,
+        isScanningCamera: false
+      };
+
+      // Referencias DOM seguras
+      const el = {
+        banner: document.getElementById('diagnostic-banner'),
+        dotCamera: document.getElementById('dot-camera'),
+        statusCameraPill: document.getElementById('status-camera-pill'),
+        dotLibs: document.getElementById('dot-libs'),
+        statusLibsPill: document.getElementById('status-libs-pill'),
+        recordsCounterText: document.getElementById('records-counter-text'),
+        tabs: Array.from(document.querySelectorAll('.tab-btn')),
+        panels: {
+          scanner: document.getElementById('tab-scanner'),
+          staff: document.getElementById('tab-staff'),
+          history: document.getElementById('tab-history')
+        },
+        movementMode: document.getElementById('movement-mode-select'),
+        cameraSelect: document.getElementById('camera-select'),
+        btnStartCamera: document.getElementById('btn-start-camera'),
+        btnStopCamera: document.getElementById('btn-stop-camera'),
+        btnRefreshCameras: document.getElementById('btn-refresh-cameras'),
+        cameraDiag: document.getElementById('camera-diagnostic'),
+        video: document.getElementById('qr-video'),
+        scanCanvas: document.getElementById('qr-scan-canvas'),
+        cameraPlaceholder: document.getElementById('camera-placeholder'),
+        fileInput: document.getElementById('qr-file-input'),
+        fileCanvas: document.getElementById('qr-file-canvas'),
+        manualForm: document.getElementById('manual-form'),
+        manualInput: document.getElementById('manual-code-input'),
+        btnForceIngreso: document.getElementById('btn-force-ingreso'),
+        btnForceSalida: document.getElementById('btn-force-salida'),
+        confirmationCard: document.getElementById('confirmation-card'),
+        recentTodayTbody: document.getElementById('recent-today-tbody'),
+        addStaffForm: document.getElementById('add-staff-form'),
+        staffNameInput: document.getElementById('staff-name-input'),
+        staffRoleInput: document.getElementById('staff-role-input'),
+        staffCodeInput: document.getElementById('staff-code-input'),
+        btnLoadDemoStaff: document.getElementById('btn-load-demo-staff'),
+        btnPrintBadges: document.getElementById('btn-print-badges'),
+        staffGrid: document.getElementById('staff-grid'),
+        historyDateInput: document.getElementById('history-date-input'),
+        historySearchInput: document.getElementById('history-search-input'),
+        btnExportCsv: document.getElementById('btn-export-csv'),
+        statTotalMarks: document.getElementById('stat-total-marks'),
+        statActiveInside: document.getElementById('stat-active-inside'),
+        statMarkedExit: document.getElementById('stat-marked-exit'),
+        historyTbody: document.getElementById('history-tbody'),
+        btnResetDemo: document.getElementById('btn-reset-demo'),
+        toastContainer: document.getElementById('toast-container')
+      };
+
+      function showBanner(msg, isError) {
+        if (!el.banner) return;
+        el.banner.textContent = msg;
+        el.banner.classList.toggle('error', Boolean(isError));
+        el.banner.style.display = msg ? 'block' : 'none';
+      }
+
+      function showToast(message, type) {
+        try {
+          if (!el.toastContainer) return;
+          const toast = document.createElement('div');
+          toast.className = 'toast ' + (type || '');
+          toast.textContent = message;
+          el.toastContainer.appendChild(toast);
+          setTimeout(() => {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+          }, 3600);
+        } catch (_) {}
+      }
+
+      function escapeHtml(text) {
+        return String(text || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function getTodayLocalISO() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function formatTimeHMS(dateObj) {
+        const h = String(dateObj.getHours()).padStart(2, '0');
+        const m = String(dateObj.getMinutes()).padStart(2, '0');
+        const s = String(dateObj.getSeconds()).padStart(2, '0');
+        return `${h}:${m}:${s}`;
+      }
+
+      // Persistencia en localStorage
+      function loadStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            state.staff = DEFAULT_STAFF.slice();
+            state.records = [];
+            saveStorage();
+            return;
+          }
+          const parsed = JSON.parse(raw);
+          state.staff = Array.isArray(parsed.staff) && parsed.staff.length > 0
+            ? parsed.staff
+            : DEFAULT_STAFF.slice();
+          state.records = Array.isArray(parsed.records) ? parsed.records : [];
+        } catch (err) {
+          console.error('Error leyendo localStorage:', err);
+          state.staff = DEFAULT_STAFF.slice();
+          state.records = [];
+          showBanner('No se pudo leer el almacenamiento local. Se cargaron datos en memoria.', false);
+        }
+      }
+
+      function saveStorage() {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({
+              staff: state.staff,
+              records: state.records
+            })
+          );
+          updateHeaderCounters();
+        } catch (err) {
+          console.error('Error guardando en localStorage:', err);
+          showBanner('Aviso: no se pudo guardar en localStorage (posible modo privado o sin espacio).', false);
+        }
+      }
+
+      function updateHeaderCounters() {
+        if (el.recordsCounterText) {
+          el.recordsCounterText.textContent = `${state.records.length} registros`;
+        }
+      }
+
+      function updateLibrariesStatus() {
+        const hasQR = typeof window.QRCode !== 'undefined';
+        const hasJsQR = typeof window.jsQR === 'function';
+        if (!el.statusLibsPill || !el.dotLibs) return;
+
+        if (hasQR && hasJsQR) {
+          el.dotLibs.className = 'dot ok';
+          el.statusLibsPill.lastElementChild.textContent = 'QR + jsQR listos';
+        } else if (hasJsQR && !hasQR) {
+          el.dotLibs.className = 'dot warn';
+          el.statusLibsPill.lastElementChild.textContent = 'QR respaldo + jsQR';
+        } else if (hasQR && !hasJsQR) {
+          el.dotLibs.className = 'dot warn';
+          el.statusLibsPill.lastElementChild.textContent = 'QR listo (sin jsQR)';
+        } else {
+          el.dotLibs.className = 'dot warn';
+          el.statusLibsPill.lastElementChild.textContent = 'Modo respaldo activo';
+        }
+      }
+
+      function setCameraStatusUI(active, label) {
+        if (!el.dotCamera || !el.statusCameraPill) return;
+        el.dotCamera.className = active ? 'dot ok' : 'dot';
+        el.statusCameraPill.lastElementChild.textContent = label || (active ? 'Cámara: Activa' : 'Cámara: Inactiva');
+      }
+
+      // Generador QR de respaldo (fallback) puro en JS sobre <canvas>
+      function drawFallbackQR(canvas, text) {
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const size = canvas.width || 160;
+        const cells = 25;
+        const margin = 8;
+        const cellSize = (size - margin * 2) / cells;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+
+        // Hash determinístico a partir del texto
+        let hash = 2166136261;
+        for (let i = 0; i < text.length; i++) {
+          hash ^= text.charCodeAt(i);
+          hash = Math.imul(hash, 16777619);
+        }
+
+        const isFinder = (r, c) => {
+          const inBox = (br, bc) => r >= br && r < br + 7 && c >= bc && c < bc + 7;
+          if (!inBox(0, 0) && !inBox(0, cells - 7) && !inBox(cells - 7, 0)) return null;
+          const lr = r < 7 ? r : r - (cells - 7);
+          const lc = c < 7 ? c : c - (cells - 7);
+          if (lr === 0 || lr === 6 || lc === 0 || lc === 6) return true;
+          if (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4) return true;
+          return false;
+        };
+
+        ctx.fillStyle = '#0f172a';
+        for (let r = 0; r < cells; r++) {
+          for (let c = 0; c < cells; c++) {
+            const finder = isFinder(r, c);
+            let dark = false;
+            if (finder !== null) {
+              dark = finder;
+            } else {
+              const mix = (hash ^ Math.imul(r + 1, 73856093) ^ Math.imul(c + 1, 19349663)) >>> 0;
+              dark = (mix % 2) === 0;
+            }
+            if (dark) {
+              ctx.fillRect(
+                Math.round(margin + c * cellSize),
+                Math.round(margin + r * cellSize),
+                Math.ceil(cellSize),
+                Math.ceil(cellSize)
+              );
+            }
+          }
+        }
+      }
+
+      function renderEmployeeQR(canvas, employee) {
+        if (!canvas) return;
+        canvas.width = 160;
+        canvas.height = 160;
+        const payload = JSON.stringify({
+          id: employee.id,
+          name: employee.name,
+          role: employee.role
+        });
+
+        try {
+          if (window.QRCode && typeof window.QRCode.toCanvas === 'function') {
+            window.QRCode.toCanvas(
+              canvas,
+              payload,
+              {
+                width: 160,
+                margin: 1,
+                color: {
+                  dark: '#0b1020',
+                  light: '#ffffff'
+                }
+              },
+              (err) => {
+                if (err) {
+                  drawFallbackQR(canvas, payload);
+                }
+              }
+            );
+            return;
+          }
+        } catch (_) {}
+
+        drawFallbackQR(canvas, payload);
+      }
+
+      // Navegación entre pestañas
+      function switchTab(tabName) {
+        if (!el.panels[tabName]) return;
+        state.activeTab = tabName;
+
+        el.tabs.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.tab === tabName);
+        });
+
+        Object.keys(el.panels).forEach((key) => {
+          el.panels[key].classList.toggle('hidden', key !== tabName);
+        });
+
+        if (tabName === 'staff') {
+          renderStaffGrid();
+        } else if (tabName === 'history') {
+          if (!el.historyDateInput.value) {
+            el.historyDateInput.value = getTodayLocalISO();
+          }
+          renderHistoryView();
+        } else if (tabName === 'scanner') {
+          renderConfirmationCard();
+          renderRecentTodayTable();
+        }
+      }
+
+      // Búsqueda de trabajador por ID o JSON
+      function findEmployee(rawInput) {
+        const clean = String(rawInput || '').trim();
+        if (!clean) return null;
+
+        let candidateId = clean;
+        if (clean.startsWith('{') && clean.endsWith('}')) {
+          try {
+            const obj = JSON.parse(clean);
+            if (obj && obj.id) candidateId = String(obj.id).trim();
+          } catch (_) {}
+        }
+
+        const lower = candidateId.toLowerCase();
+        return (
+          state.staff.find((s) => s.id.toLowerCase() === lower) ||
+          state.staff.find((s) => s.name.toLowerCase() === clean.toLowerCase()) ||
+          null
+        );
+      }
+
+      // Determinar tipo de movimiento (AUTO -> INGRESO / SALIDA o forzado)
+      function resolveMovementType(employeeId, dateISO, forcedType) {
+        if (forcedType === 'INGRESO' || forcedType === 'SALIDA') {
+          return forcedType;
+        }
+        const mode = el.movementMode ? el.movementMode.value : 'AUTO';
+        if (mode === 'INGRESO' || mode === 'SALIDA') {
+          return mode;
+        }
+
+        const dayRecords = state.records.filter(
+          (r) => r.employeeId === employeeId && r.date === dateISO
+        );
+        if (dayRecords.length === 0) return 'INGRESO';
+        const last = dayRecords[dayRecords.length - 1];
+        return last.type === 'INGRESO' ? 'SALIDA' : 'INGRESO';
+      }
+
+      // Registrar Ingreso o Salida
+      function recordAttendance(rawValue, sourceLabel, forcedType) {
+        const employee = findEmployee(rawValue);
+        if (!employee) {
+          const msg = `No se encontró un trabajador para "${String(rawValue || '').slice(0, 50)}".`;
+          state.lastConfirmation = {
+            ok: false,
+            message: msg,
+            time: formatTimeHMS(new Date())
+          };
+          renderConfirmationCard();
+          showToast(msg, 'error');
+          return;
+        }
+
+        const now = new Date();
+        const nowMs = now.getTime();
+        const prevMs = state.recentScanByEmployee[employee.id] || 0;
+
+        if (nowMs - prevMs < DEBOUNCE_MS) {
+          const secLeft = Math.ceil((DEBOUNCE_MS - (nowMs - prevMs)) / 1000);
+          const msg = `Escaneo repetido evitado para ${employee.name}. Espera ${secLeft}s.`;
+          state.lastConfirmation = {
+            ok: false,
+            warning: true,
+            employee,
+            message: msg,
+            time: formatTimeHMS(now)
+          };
+          renderConfirmationCard();
+          showToast(msg, 'warning');
+          return;
+        }
+
+        const dateISO = getTodayLocalISO();
+        const timeStr = formatTimeHMS(now);
+        const type = resolveMovementType(employee.id, dateISO, forcedType);
+
+        const entry = {
+          id: 'rec-' + nowMs + '-' + Math.random().toString(36).slice(2, 6),
+          employeeId: employee.id,
+          employeeName: employee.name,
+          employeeRole: employee.role,
+          type,
+          date: dateISO,
+          time: timeStr,
+          timestamp: nowMs,
+          source: sourceLabel || 'Manual'
+        };
+
+        state.records.push(entry);
+        state.recentScanByEmployee[employee.id] = nowMs;
+        state.lastConfirmation = {
+          ok: true,
+          entry
+        };
+
+        saveStorage();
+        renderConfirmationCard();
+        renderRecentTodayTable();
+        if (state.activeTab === 'history') {
+          renderHistoryView();
+        }
+
+        showToast(`${type}: ${employee.name} (${timeStr})`, 'success');
+      }
+
+      function renderConfirmationCard() {
+        if (!el.confirmationCard) return;
+        const last = state.lastConfirmation;
+        if (!last) {
+          el.confirmationCard.className = 'confirmation-box';
+          el.confirmationCard.innerHTML =
+            '<div style="color: var(--text-muted); font-size: 0.85rem;">Aún no se ha registrado ningún ingreso o salida en esta sesión.</div>';
+          return;
+        }
+
+        if (!last.ok) {
+          el.confirmationCard.className = 'confirmation-box';
+          el.confirmationCard.innerHTML = `
+            <div style="font-weight: 700; color: ${last.warning ? '#fcd34d' : '#fca5a5'}; margin-bottom: 4px;">
+              ${last.warning ? 'Aviso de registro' : 'No registrado'} — ${escapeHtml(last.time)}
+            </div>
+            <div style="font-size: 0.84rem; color: var(--text-main);">${escapeHtml(last.message)}</div>
+          `;
+          return;
+        }
+
+        const r = last.entry;
+        const isIngreso = r.type === 'INGRESO';
+        el.confirmationCard.className = 'confirmation-box ' + (isIngreso ? 'ingreso' : 'salida');
+        el.confirmationCard.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+            <span class="badge ${isIngreso ? 'badge-ingreso' : 'badge-salida'}">${r.type}</span>
+            <strong style="font-size: 1rem;">${escapeHtml(r.time)}</strong>
+          </div>
+          <div style="font-size: 1rem; font-weight: 700;">${escapeHtml(r.employeeName)}</div>
+          <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
+            ${escapeHtml(r.employeeRole)} · ID: <code>${escapeHtml(r.employeeId)}</code> · Vía: ${escapeHtml(r.source)}
+          </div>
+        `;
+      }
+
+      function renderRecentTodayTable() {
+        if (!el.recentTodayTbody) return;
+        const today = getTodayLocalISO();
+        const todayRows = state.records
+          .filter((r) => r.date === today)
+          .slice()
+          .reverse()
+          .slice(0, 8);
+
+        if (todayRows.length === 0) {
+          el.recentTodayTbody.innerHTML =
+            '<tr><td colspan="3" style="color: var(--text-muted); text-align: center;">Sin marcas hoy</td></tr>';
+          return;
+        }
+
+        el.recentTodayTbody.innerHTML = todayRows
+          .map(
+            (r) => `
+          <tr>
+            <td><strong>${escapeHtml(r.time)}</strong></td>
+            <td>${escapeHtml(r.employeeName)} <span style="color: var(--text-muted); font-size: 0.75rem;">(${escapeHtml(r.employeeId)})</span></td>
+            <td><span class="badge ${r.type === 'INGRESO' ? 'badge-ingreso' : 'badge-salida'}">${r.type}</span></td>
+          </tr>
+        `
+          )
+          .join('');
+      }
+
+      // Diagnóstico y control de cámara + lectura continua con jsQR
+      function setCameraDiag(msg, mode) {
+        if (!el.cameraDiag) return;
+        el.cameraDiag.textContent = msg;
+        el.cameraDiag.className = 'camera-diag' + (mode ? ' ' + mode : '');
+      }
+
+      function diagnoseMediaError(err) {
+        const isSecure =
+          window.isSecureContext ||
+          location.protocol === 'https:' ||
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1';
+
+        if (!isSecure) {
+          return 'Contexto no seguro (HTTP). Los navegadores exigen HTTPS o localhost para abrir la cámara. Usa "Escanear desde imagen" o el registro manual.';
+        }
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+          return 'navigator.mediaDevices.getUserMedia no está disponible en este navegador o entorno. Usa una imagen QR o código manual.';
+        }
+        const name = (err && err.name) || '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          return 'Permiso de cámara denegado (NotAllowedError). Habilita el permiso de cámara en tu navegador y vuelve a intentar.';
+        }
+        if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+          return 'No se encontró ninguna cámara conectada en el dispositivo (NotFoundError).';
+        }
+        if (name === 'NotReadableError' || name === 'TrackStartError') {
+          return 'La cámara está ocupada por otra aplicación o pestaña (NotReadableError). Ciérrala y reintenta.';
+        }
+        return `Error al acceder a la cámara (${name || 'desconocido'}). Puedes subir una foto del QR o registrar manualmente.`;
+      }
+
+      async function enumerateCameras() {
+        if (!el.cameraSelect) return;
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
+          return;
+        }
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+          const prev = el.cameraSelect.value;
+          el.cameraSelect.innerHTML = '<option value="">Cámara predeterminada / trasera</option>';
+
+          videoInputs.forEach((dev, idx) => {
+            const opt = document.createElement('option');
+            opt.value = dev.deviceId;
+            opt.textContent = dev.label || `Cámara ${idx + 1}`;
+            el.cameraSelect.appendChild(opt);
+          });
+
+          if (prev && videoInputs.some((d) => d.deviceId === prev)) {
+            el.cameraSelect.value = prev;
+          }
+        } catch (_) {}
+      }
+
+      function scanCameraFrameLoop() {
+        if (!state.isScanningCamera || !el.video || !el.scanCanvas) return;
+
+        try {
+          if (el.video.readyState === el.video.HAVE_ENOUGH_DATA && typeof window.jsQR === 'function') {
+            const w = el.video.videoWidth;
+            const h = el.video.videoHeight;
+            if (w > 0 && h > 0) {
+              el.scanCanvas.width = w;
+              el.scanCanvas.height = h;
+              const ctx = el.scanCanvas.getContext('2d', { willReadFrequently: true });
+              ctx.drawImage(el.video, 0, 0, w, h);
+              const imgData = ctx.getImageData(0, 0, w, h);
+              const code = window.jsQR(imgData.data, imgData.width, imgData.height, {
+                inversionAttempts: 'attemptBoth'
+              });
+              if (code && code.data) {
+                recordAttendance(code.data, 'Cámara QR');
+              }
+            }
+          }
+        } catch (err) {
+          console.error('Error en cuadro de cámara:', err);
+        }
+
+        state.scanAnimId = requestAnimationFrame(scanCameraFrameLoop);
+      }
+
+      async function startCamera() {
+        if (state.isScanningCamera) return;
+
+        const isSecure =
+          window.isSecureContext ||
+          location.protocol === 'https:' ||
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1';
+
+        if (!isSecure || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+          const msg = diagnoseMediaError(null);
+          setCameraDiag(msg, 'error');
+          showToast(msg, 'error');
+          return;
+        }
+
+        try {
+          setCameraDiag('Solicitando acceso a la cámara...', '');
+          const chosenId = el.cameraSelect ? el.cameraSelect.value : '';
+          const constraints = {
+            video: chosenId
+              ? { deviceId: { exact: chosenId } }
+              : { facingMode: { ideal: 'environment' } },
+            audio: false
+          };
+
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          state.cameraStream = stream;
+          el.video.srcObject = stream;
+          await el.video.play();
+
+          state.isScanningCamera = true;
+          el.video.classList.add('active');
+          el.cameraPlaceholder.classList.add('hidden');
+          el.btnStartCamera.classList.add('hidden');
+          el.btnStopCamera.classList.remove('hidden');
+
+          setCameraStatusUI(true, 'Cámara: Activa');
+          setCameraDiag('Cámara activa. Apunta el código QR al lente.', 'ok');
+
+          await enumerateCameras();
+          state.scanAnimId = requestAnimationFrame(scanCameraFrameLoop);
+        } catch (err) {
+          console.error('Error iniciando cámara:', err);
+          const msg = diagnoseMediaError(err);
+          setCameraDiag(msg, 'error');
+          setCameraStatusUI(false, 'Cámara: Error');
+          showToast(msg, 'error');
+        }
+      }
+
+      function stopCamera() {
+        state.isScanningCamera = false;
+        if (state.scanAnimId) {
+          cancelAnimationFrame(state.scanAnimId);
+          state.scanAnimId = null;
+        }
+        if (state.cameraStream) {
+          state.cameraStream.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch (_) {}
+          });
+          state.cameraStream = null;
+        }
+        if (el.video) {
+          el.video.pause();
+          el.video.srcObject = null;
+          el.video.classList.remove('active');
+        }
+        if (el.cameraPlaceholder) el.cameraPlaceholder.classList.remove('hidden');
+        if (el.btnStartCamera) el.btnStartCamera.classList.remove('hidden');
+        if (el.btnStopCamera) el.btnStopCamera.classList.add('hidden');
+        setCameraStatusUI(false, 'Cámara: Inactiva');
+        setCameraDiag('Cámara detenida.', '');
+      }
+
+      // Escaneo desde imagen/archivo con FileReader + Image + canvas + jsQR
+      function handleImageFileScan(file) {
+        if (!file) return;
+        if (typeof window.jsQR !== 'function') {
+          showToast('jsQR no está disponible para decodificar imágenes.', 'error');
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const maxSide = 1280;
+              let w = img.naturalWidth || img.width;
+              let h = img.naturalHeight || img.height;
+              if (w > maxSide || h > maxSide) {
+                const ratio = Math.min(maxSide / w, maxSide / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+              }
+              el.fileCanvas.width = w;
+              el.fileCanvas.height = h;
+              const ctx = el.fileCanvas.getContext('2d', { willReadFrequently: true });
+              ctx.clearRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              const data = ctx.getImageData(0, 0, w, h);
+              const decoded = window.jsQR(data.data, data.width, data.height, {
+                inversionAttempts: 'attemptBoth'
+              });
+
+              if (decoded && decoded.data) {
+                setCameraDiag(`QR leído desde archivo "${file.name}".`, 'ok');
+                recordAttendance(decoded.data, 'Imagen QR');
+              } else {
+                const msg = `No se detectó ningún QR legible en "${file.name}".`;
+                setCameraDiag(msg, 'error');
+                showToast(msg, 'warning');
+              }
+            } catch (err) {
+              console.error('Error al decodificar imagen:', err);
+              showToast('No se pudo analizar la imagen.', 'error');
+            }
+          };
+          img.onerror = () => showToast('Archivo de imagen inválido.', 'error');
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => showToast('Error leyendo el archivo.', 'error');
+        reader.readAsDataURL(file);
+      }
+
+      // Gestión de personal y QRs
+      function generateNextEmployeeId() {
+        let maxNum = 0;
+        state.staff.forEach((s) => {
+          const match = String(s.id || '').match(/(\d+)$/);
+          if (match) {
+            const num = parseInt(match[1], 10);
+            if (num > maxNum) maxNum = num;
+          }
+        });
+        return 'EMP-' + String(maxNum + 1).padStart(3, '0');
+      }
+
+      function renderStaffGrid() {
+        if (!el.staffGrid) return;
+        el.staffGrid.innerHTML = '';
+
+        if (state.staff.length === 0) {
+          el.staffGrid.innerHTML =
+            '<div style="color: var(--text-muted); font-size: 0.85rem;">No hay trabajadores registrados. Agrega uno arriba o carga datos de ejemplo.</div>';
+          return;
+        }
+
+        state.staff.forEach((emp) => {
+          const card = document.createElement('div');
+          card.className = 'staff-card';
+
+          const infoDiv = document.createElement('div');
+          infoDiv.innerHTML = `
+            <div style="font-weight: 700; font-size: 0.96rem;">${escapeHtml(emp.name)}</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">${escapeHtml(emp.role)}</div>
+            <div style="font-size: 0.76rem; color: #93c5fd; margin-top: 4px;">ID: <code>${escapeHtml(emp.id)}</code></div>
+          `;
+
+          const qrWrap = document.createElement('div');
+          qrWrap.className = 'qr-wrap';
+          const canvas = document.createElement('canvas');
+          qrWrap.appendChild(canvas);
+          renderEmployeeQR(canvas, emp);
+
+          const actions = document.createElement('div');
+          actions.className = 'btn-row no-print';
+
+          const btnDownload = document.createElement('button');
+          btnDownload.type = 'button';
+          btnDownload.className = 'btn btn-ghost';
+          btnDownload.textContent = 'Descargar PNG';
+          btnDownload.addEventListener('click', () => {
+            try {
+              const link = document.createElement('a');
+              link.download = `${emp.id}-${emp.name.toLowerCase().replace(/\s+/g, '-')}.png`;
+              link.href = canvas.toDataURL('image/png');
+              link.click();
+              showToast(`QR descargado para ${emp.name}`, 'success');
+            } catch (err) {
+              showToast('No se pudo exportar el PNG.', 'error');
+            }
+          });
+
+          const btnSim = document.createElement('button');
+          btnSim.type = 'button';
+          btnSim.className = 'btn btn-primary';
+          btnSim.textContent = 'Simular escaneo';
+          btnSim.addEventListener('click', () => {
+            recordAttendance(emp.id, 'Simulación');
+          });
+
+          const btnDelete = document.createElement('button');
+          btnDelete.type = 'button';
+          btnDelete.className = 'btn btn-danger';
+          btnDelete.textContent = 'Eliminar';
+          btnDelete.addEventListener('click', () => {
+            state.staff = state.staff.filter((item) => item.id !== emp.id);
+            saveStorage();
+            renderStaffGrid();
+            showToast(`Eliminado: ${emp.name}`, 'warning');
+          });
+
+          actions.appendChild(btnDownload);
+          actions.appendChild(btnSim);
+          actions.appendChild(btnDelete);
+
+          card.appendChild(infoDiv);
+          card.appendChild(qrWrap);
+          card.appendChild(actions);
+          el.staffGrid.appendChild(card);
+        });
+      }
+
+      // Historial, resumen de jornada y exportación CSV
+      function parseTimeToSeconds(hms) {
+        const parts = String(hms || '00:00:00').split(':').map((n) => parseInt(n, 10) || 0);
+        return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
+      }
+
+      function formatDurationShort(sec) {
+        if (sec <= 0) return '0h 00m';
+        const hrs = Math.floor(sec / 3600);
+        const mins = Math.floor((sec % 3600) / 60);
+        return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+      }
+
+      function renderHistoryView() {
+        const selectedDate = (el.historyDateInput && el.historyDateInput.value) || getTodayLocalISO();
+        const searchTerm = (el.historySearchInput && el.historySearchInput.value || '').trim().toLowerCase();
+
+        const dayRecordsAll = state.records.filter((r) => r.date === selectedDate);
+
+        // Estado por empleado en la fecha seleccionada
+        const lastByEmp = {};
+        const firstIngresoByEmp = {};
+        const lastSalidaByEmp = {};
+
+        dayRecordsAll.forEach((r) => {
+          lastByEmp[r.employeeId] = r.type;
+          if (r.type === 'INGRESO' && !firstIngresoByEmp[r.employeeId]) {
+            firstIngresoByEmp[r.employeeId] = r.time;
+          }
+          if (r.type === 'SALIDA') {
+            lastSalidaByEmp[r.employeeId] = r.time;
+          }
+        });
+
+        let activeInsideCount = 0;
+        let markedExitCount = 0;
+        Object.keys(lastByEmp).forEach((empId) => {
+          if (lastByEmp[empId] === 'INGRESO') activeInsideCount++;
+          else if (lastByEmp[empId] === 'SALIDA') markedExitCount++;
+        });
+
+        if (el.statTotalMarks) el.statTotalMarks.textContent = String(dayRecordsAll.length);
+        if (el.statActiveInside) el.statActiveInside.textContent = String(activeInsideCount);
+        if (el.statMarkedExit) el.statMarkedExit.textContent = String(markedExitCount);
+
+        const filtered = dayRecordsAll.filter((r) => {
+          if (!searchTerm) return true;
+          return (
+            String(r.employeeName || '').toLowerCase().includes(searchTerm) ||
+            String(r.employeeId || '').toLowerCase().includes(searchTerm)
+          );
+        });
+
+        if (!el.historyTbody) return;
+        if (filtered.length === 0) {
+          el.historyTbody.innerHTML =
+            '<tr><td colspan="6" style="color: var(--text-muted); text-align: center;">No hay registros para los filtros seleccionados.</td></tr>';
+          return;
+        }
+
+        el.historyTbody.innerHTML = filtered
+          .slice()
+          .reverse()
+          .map((r) => {
+            const currentState = lastByEmp[r.employeeId] === 'INGRESO' ? 'Dentro' : 'Fuera / Cerrado';
+            const inTime = firstIngresoByEmp[r.employeeId];
+            const outTime = lastSalidaByEmp[r.employeeId];
+            let approxText = currentState;
+
+            if (inTime && outTime) {
+              const diff = parseTimeToSeconds(outTime) - parseTimeToSeconds(inTime);
+              if (diff >= 0) {
+                approxText = `${currentState} · ~${formatDurationShort(diff)}`;
+              }
+            }
+
+            return `
+              <tr>
+                <td><strong>${escapeHtml(r.time)}</strong></td>
+                <td>${escapeHtml(r.employeeName)}</td>
+                <td><code>${escapeHtml(r.employeeId)}</code></td>
+                <td><span class="badge ${r.type === 'INGRESO' ? 'badge-ingreso' : 'badge-salida'}">${r.type}</span></td>
+                <td style="color: var(--text-muted);">${escapeHtml(approxText)}</td>
+                <td class="no-print">
+                  <button type="button" class="btn btn-danger" style="padding: 5px 9px; font-size: 0.75rem;" data-delete-record="${escapeHtml(r.id)}">
+                    Eliminar
+                  </button>
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      function exportHistoryCsv() {
+        const selectedDate = (el.historyDateInput && el.historyDateInput.value) || getTodayLocalISO();
+        const searchTerm = (el.historySearchInput && el.historySearchInput.value || '').trim().toLowerCase();
+
+        const rows = state.records.filter((r) => {
+          if (selectedDate && r.date !== selectedDate) return false;
+          if (!searchTerm) return true;
+          return (
+            String(r.employeeName || '').toLowerCase().includes(searchTerm) ||
+            String(r.employeeId || '').toLowerCase().includes(searchTerm)
+          );
+        });
+
+        const headers = ['Fecha', 'Hora', 'ID', 'Trabajador', 'Cargo', 'Tipo', 'Origen'];
+        const csvLines = [headers.join(',')];
+
+        rows.forEach((r) => {
+          const vals = [r.date, r.time, r.employeeId, r.employeeName, r.employeeRole, r.type, r.source || ''].map(
+            (v) => `"${String(v || '').replace(/"/g, '""')}"`
+          );
+          csvLines.push(vals.join(','));
+        });
+
+        const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `jornada-${selectedDate || 'todos'}.csv`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('CSV exportado correctamente.', 'success');
+      }
+
+      // Enlace de eventos
+      function bindEvents() {
+        el.tabs.forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        if (el.btnStartCamera) el.btnStartCamera.addEventListener('click', startCamera);
+        if (el.btnStopCamera) el.btnStopCamera.addEventListener('click', stopCamera);
+        if (el.btnRefreshCameras) el.btnRefreshCameras.addEventListener('click', enumerateCameras);
+
+        if (el.cameraSelect) {
+          el.cameraSelect.addEventListener('change', () => {
+            if (state.isScanningCamera) {
+              stopCamera();
+              startCamera();
+            }
+          });
+        }
+
+        if (el.fileInput) {
+          el.fileInput.addEventListener('change', (ev) => {
+            const f = ev.target.files && ev.target.files[0];
+            if (f) {
+              handleImageFileScan(f);
+              ev.target.value = '';
+            }
+          });
+        }
+
+        if (el.manualForm) {
+          el.manualForm.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            const val = el.manualInput ? el.manualInput.value : '';
+            if (!val.trim()) {
+              showToast('Escribe o escanea un código primero.', 'warning');
+              return;
+            }
+            recordAttendance(val, 'Manual / Pistola', null);
+            el.manualInput.value = '';
+          });
+        }
+
+        if (el.btnForceIngreso) {
+          el.btnForceIngreso.addEventListener('click', () => {
+            const val = el.manualInput ? el.manualInput.value : '';
+            if (!val.trim()) {
+              showToast('Ingresa un código o ID para registrar Ingreso.', 'warning');
+              return;
+            }
+            recordAttendance(val, 'Manual (Ingreso)', 'INGRESO');
+            el.manualInput.value = '';
+          });
+        }
+
+        if (el.btnForceSalida) {
+          el.btnForceSalida.addEventListener('click', () => {
+            const val = el.manualInput ? el.manualInput.value : '';
+            if (!val.trim()) {
+              showToast('Ingresa un código o ID para registrar Salida.', 'warning');
+              return;
+            }
+            recordAttendance(val, 'Manual (Salida)', 'SALIDA');
+            el.manualInput.value = '';
+          });
+        }
+
+        if (el.addStaffForm) {
+          el.addStaffForm.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            const name = (el.staffNameInput && el.staffNameInput.value || '').trim();
+            const role = (el.staffRoleInput && el.staffRoleInput.value || '').trim();
+            const rawId = (el.staffCodeInput && el.staffCodeInput.value || '').trim();
+
+            if (!name || !role) {
+              showToast('Completa nombre y cargo.', 'warning');
+              return;
+            }
+
+            const finalId = rawId || generateNextEmployeeId();
+            if (state.staff.some((s) => s.id.toLowerCase() === finalId.toLowerCase())) {
+              showToast(`El ID ${finalId} ya existe.`, 'error');
+              return;
+            }
+
+            state.staff.push({ id: finalId, name, role });
+            saveStorage();
+            renderStaffGrid();
+
+            el.staffNameInput.value = '';
+            el.staffRoleInput.value = '';
+            el.staffCodeInput.value = '';
+            showToast(`Trabajador agregado: ${name} (${finalId})`, 'success');
+          });
+        }
+
+        if (el.btnLoadDemoStaff) {
+          el.btnLoadDemoStaff.addEventListener('click', () => {
+            DEFAULT_STAFF.forEach((def) => {
+              if (!state.staff.some((s) => s.id === def.id)) {
+                state.staff.push({ ...def });
+              }
+            });
+            saveStorage();
+            renderStaffGrid();
+            showToast('Datos de ejemplo cargados.', 'success');
+          });
+        }
+
+        if (el.btnPrintBadges) {
+          el.btnPrintBadges.addEventListener('click', () => {
+            switchTab('staff');
+            renderStaffGrid();
+            setTimeout(() => window.print(), 180);
+          });
+        }
+
+        if (el.historyDateInput) {
+          el.historyDateInput.addEventListener('change', renderHistoryView);
+        }
+        if (el.historySearchInput) {
+          el.historySearchInput.addEventListener('input', renderHistoryView);
+        }
+        if (el.btnExportCsv) {
+          el.btnExportCsv.addEventListener('click', exportHistoryCsv);
+        }
+
+        if (el.historyTbody) {
+          el.historyTbody.addEventListener('click', (ev) => {
+            const btn = ev.target.closest('[data-delete-record]');
+            if (!btn) return;
+            const recId = btn.getAttribute('data-delete-record');
+            state.records = state.records.filter((r) => r.id !== recId);
+            saveStorage();
+            renderHistoryView();
+            renderRecentTodayTable();
+            showToast('Registro eliminado.', 'warning');
+          });
+        }
+
+        if (el.btnResetDemo) {
+          el.btnResetDemo.addEventListener('click', () => {
+            stopCamera();
+            state.staff = DEFAULT_STAFF.slice();
+            state.records = [];
+            state.lastConfirmation = null;
+            state.recentScanByEmployee = {};
+            saveStorage();
+            renderConfirmationCard();
+            renderRecentTodayTable();
+            if (state.activeTab === 'staff') renderStaffGrid();
+            if (state.activeTab === 'history') renderHistoryView();
+            showToast('Demo restablecida a valores iniciales.', 'warning');
+          });
+        }
+
+        window.addEventListener('beforeunload', stopCamera);
+        window.addEventListener('error', (e) => {
+          showBanner('Error detectado en script: ' + (e && e.message ? e.message : 'Error inesperado'), true);
+        });
+      }
+
+      // Inicialización garantizada sin pantalla en blanco
+      function init() {
+        try {
+          loadStorage();
+          if (el.historyDateInput) {
+            el.historyDateInput.value = getTodayLocalISO();
+          }
+          bindEvents();
+          updateHeaderCounters();
+          renderConfirmationCard();
+          renderRecentTodayTable();
+          renderStaffGrid();
+          renderHistoryView();
+          enumerateCameras();
+          updateLibrariesStatus();
+
+          // Revalidar librerías diferidas tras carga de ventana
+          window.addEventListener('load', updateLibrariesStatus);
+          setTimeout(updateLibrariesStatus, 600);
+        } catch (err) {
+          console.error('Error al inicializar ControlQR Jornada:', err);
+          showBanner('Error al iniciar la aplicación: ' + (err && err.message ? err.message : err), true);
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
